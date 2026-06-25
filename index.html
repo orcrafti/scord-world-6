@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OrCrafti - גלגל המזל</title>
+
+<style>
+body{
+    font-family:Arial;
+    text-align:center;
+    color:white;
+    margin:0;
+    background:linear-gradient(#87CEEB,#4CAF50,#6D4C41);
+    min-height:100vh;
+}
+
+.box{
+    background:rgba(0,0,0,0.85);
+    border:4px solid #55aa55;
+    border-radius:15px;
+    padding:20px;
+    max-width:800px;
+    margin:20px auto;
+}
+
+/* כותרת בשורה */
+.header{
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    gap:15px;
+    flex-wrap:wrap;
+}
+
+/* 🎞️ חלונות */
+.popup{
+    display:none;
+    opacity:0;
+    transform:scale(0.85);
+    transition:0.4s;
+}
+.popup.show{
+    display:block;
+    opacity:1;
+    transform:scale(1);
+}
+
+button{
+    padding:12px 25px;
+    font-size:18px;
+    margin:10px;
+    background:#55aa55;
+    color:white;
+    border:none;
+    border-radius:8px;
+    cursor:pointer;
+}
+
+input{
+    width:250px;
+    padding:10px;
+    font-size:16px;
+    border-radius:8px;
+    border:none;
+    margin:5px;
+}
+
+/* 🎡 גלגל */
+#wheelContainer{
+    position:relative;
+    width:300px;
+    height:300px;
+    margin:auto;
+}
+
+#wheel{
+    width:100%;
+    height:100%;
+    border-radius:50%;
+    border:10px solid white;
+}
+
+#arrow{
+    position:absolute;
+    top:-15px;
+    left:50%;
+    transform:translateX(-50%);
+    font-size:40px;
+    color:red;
+}
+
+/* ✨ הבהוב */
+.winnerFlash{
+    animation:flash 0.3s infinite;
+}
+@keyframes flash{
+    0%{background:yellow;color:black;}
+    50%{background:red;color:white;}
+    100%{background:yellow;color:black;}
+}
+
+ul{list-style:none;padding:0;}
+</style>
+</head>
+
+<body>
+
+<!-- 🏠 בית -->
+<div class="box">
+
+<div class="header">
+<h1>⛏️ OrCrafti ⛏️</h1>
+<span style="font-size:22px;">יואב ואביתר</span>
+</div>
+
+<button onclick="openForm()">📝 טפסים</button>
+<button onclick="openLogin()">🔒 מנהל</button>
+
+</div>
+
+<!-- 📝 טופס -->
+<div id="formPage" class="box popup">
+<h2>טופס הרשמה</h2>
+<input id="fullName" placeholder="שם">
+<br>
+<input id="age" type="number" placeholder="גיל">
+<br>
+<button onclick="sendForm()">שלח</button>
+<button onclick="closeAll()">סגור</button>
+</div>
+
+<!-- 🔒 מנהל -->
+<div id="loginPage" class="box popup">
+<h2>כניסת מנהל</h2>
+<input id="password" type="password">
+<br>
+<button onclick="checkPassword()">התחבר</button>
+<button onclick="closeAll()">סגור</button>
+</div>
+
+<!-- 🎡 גלגל -->
+<div id="wheelPage" class="box popup">
+
+<h2>🎡 גלגל המזל 🎡</h2>
+
+<p>שחקנים: <span id="playerCount">0</span></p>
+
+<div id="wheelContainer">
+<div id="arrow">▼</div>
+<canvas id="wheel" width="300" height="300"></canvas>
+</div>
+
+<button onclick="spinWheel()">סובב</button>
+
+<h2 id="result"></h2>
+
+<hr>
+
+<h3>➕ הוספת שחקן</h3>
+<input id="newPlayer" placeholder="שם">
+<button onclick="addPlayer()">הוסף</button>
+
+<ul id="playersList"></ul>
+
+<hr>
+
+<h3>🔐 שינוי סיסמה</h3>
+<input id="newPass" placeholder="סיסמה חדשה">
+<button onclick="changePassword()">שנה</button>
+
+</div>
+
+<script>
+
+/* ===== משתנים ===== */
+let players = JSON.parse(localStorage.getItem("players")) || [];
+let adminPassword = localStorage.getItem("adminPassword") || "@#@#!yoav&oradres";
+
+let loginAttempts = 0;
+let lockUntil = 0;
+
+let canvas = document.getElementById("wheel");
+let ctx = canvas.getContext("2d");
+let rotation = 0;
+
+let clickSound = new Audio("https://www.soundjay.com/button/sounds/button-16.mp3");
+
+/* ===== חלונות ===== */
+function show(id){document.getElementById(id).classList.add("show");}
+function hide(id){document.getElementById(id).classList.remove("show");}
+
+function closeAll(){
+hide("formPage");
+hide("loginPage");
+hide("wheelPage");
+}
+
+function openForm(){closeAll();show("formPage");}
+function openLogin(){closeAll();show("loginPage");}
+
+/* ===== נעילה ===== */
+function checkPassword(){
+
+let now = Date.now();
+if(now < lockUntil){
+let sec = Math.ceil((lockUntil-now)/1000);
+alert("⛔ נעול עוד " + sec + " שניות");
+return;
+}
+
+let pass = document.getElementById("password").value;
+
+if(pass === adminPassword){
+
+loginAttempts = 0;
+closeAll();
+show("wheelPage");
+update();
+
+}else{
+
+loginAttempts++;
+
+alert("❌ שגוי ("+loginAttempts+"/3)");
+
+if(loginAttempts >= 3){
+lockUntil = Date.now() + 20000;
+loginAttempts = 0;
+alert("🔒 נעילה ל-20 שניות");
+}
+
+}
+
+}
+
+/* ===== טופס ===== */
+function sendForm(){
+let name=document.getElementById("fullName").value;
+let age=document.getElementById("age").value;
+
+if(!name||!age)return;
+
+players.push(name);
+localStorage.setItem("players",JSON.stringify(players));
+
+update();
+}
+
+/* ===== שחקנים ===== */
+function addPlayer(){
+let n=document.getElementById("newPlayer").value;
+if(!n)return;
+
+players.push(n);
+localStorage.setItem("players",JSON.stringify(players));
+
+document.getElementById("newPlayer").value="";
+update();
+}
+
+function removePlayer(i){
+players.splice(i,1);
+localStorage.setItem("players",JSON.stringify(players));
+update();
+}
+
+/* ===== עדכון ===== */
+function update(){
+
+document.getElementById("playerCount").innerText=players.length;
+
+let list=document.getElementById("playersList");
+list.innerHTML="";
+
+players.forEach((p,i)=>{
+list.innerHTML+=`<li>${p} <button onclick="removePlayer(${i})">🗑️</button></li>`;
+});
+
+draw();
+}
+
+/* ===== גלגל ===== */
+function draw(){
+
+ctx.clearRect(0,0,300,300);
+if(players.length===0)return;
+
+let step=(Math.PI*2)/players.length;
+
+for(let i=0;i<players.length;i++){
+
+let s=i*step;
+let e=s+step;
+
+ctx.beginPath();
+ctx.moveTo(150,150);
+ctx.arc(150,150,150,s,e);
+ctx.fillStyle=i%2?"#F44336":"#4CAF50";
+ctx.fill();
+
+let mid=s+step/2;
+ctx.fillStyle="white";
+ctx.font="16px Arial";
+ctx.textAlign="center";
+ctx.fillText(players[i],
+150+Math.cos(mid)*90,
+150+Math.sin(mid)*90);
+}
+
+}
+
+/* ===== סיבוב ===== */
+function spinWheel(){
+
+if(players.length===0)return;
+
+let spins=Math.random()*3600+1800;
+let duration=5000;
+let start=performance.now();
+
+let startRot=rotation;
+let endRot=rotation+spins;
+
+function animate(t){
+
+let p=(t-start)/duration;
+if(p>1)p=1;
+
+let ease=1-Math.pow(1-p,3);
+
+rotation=startRot+(endRot-startRot)*ease;
+
+canvas.style.transform="rotate("+rotation+"deg)";
+
+if(Math.random()<0.06){
+clickSound.currentTime=0;
+clickSound.play();
+}
+
+if(p<1){
+requestAnimationFrame(animate);
+}else{
+finish();
+}
+
+}
+
+requestAnimationFrame(animate);
+
+function finish(){
+
+let norm=rotation%360;
+let slice=360/players.length;
+
+let index=Math.floor((360-norm)/slice)%players.length;
+
+let winner=players[index];
+
+let r=document.getElementById("result");
+r.innerHTML="🏆 "+winner;
+r.classList.add("winnerFlash");
+
+setTimeout(()=>r.classList.remove("winnerFlash"),3000);
+
+}
+
+}
+
+/* ===== סיסמה ===== */
+function changePassword(){
+
+let p=document.getElementById("newPass").value;
+if(!p)return;
+
+adminPassword=p;
+localStorage.setItem("adminPassword",p);
+
+document.getElementById("newPass").value="";
+alert("✅ נשמר");
+}
+
+update();
+
+</script>
+
+</body>
+</html>
